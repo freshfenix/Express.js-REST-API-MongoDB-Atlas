@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Статті</title>
+    <link rel="icon" href="/favicon.ico">
+    <link rel="stylesheet" href="/styles/site.css">
+  </head>
+  <body class="theme-<%= theme %>">
+    <main class="container">
+      <header class="page-header">
+        <p class="eyebrow">Express REST API</p>
+        <h1>Статті</h1>
+        <p class="subtitle">Список статей системи</p>
+      </header>
+      <% if (articles.length) { %>
+        <ul class="resource-list">
+          <% articles.forEach((article) => { %>
+            <li class="resource-card">
+              <a href="/articles/<%= encodeURIComponent(article.id) %>">
+                <span class="resource-title"><%= article.title %></span>
+                <span class="resource-meta">ID: <%= article.id %></span>
+              </a>
+            </li>
+          <% }) %>
+        </ul>
+      <% } else { %>
+        <p class="empty-state">Статей поки немає.</p>
+      <% } %>
+    </main>
+  </body>
+</html>

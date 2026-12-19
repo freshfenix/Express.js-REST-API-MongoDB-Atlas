@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><%= article.title %></title>
+    <link rel="icon" href="/favicon.ico">
+    <link rel="stylesheet" href="/styles/site.css">
+  </head>
+  <body class="theme-<%= theme %>">
+    <main class="container">
+      <a class="back-link" href="/articles">← До списку статей</a>
+      <article class="detail-card">
+        <p class="eyebrow">Стаття</p>
+        <h1><%= article.title %></h1>
+        <dl>
+          <dt>Ідентифікатор</dt>
+          <dd><%= article.id %></dd>
+        </dl>
+      </article>
+    </main>
+  </body>
+</html>

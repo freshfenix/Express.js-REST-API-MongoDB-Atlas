@@ -1,0 +1,154 @@
+:root {
+  color-scheme: light;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #172033;
+  background: #f3f6fb;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background:
+    radial-gradient(ellipse at top left, rgba(91, 124, 250, 0.12), transparent 34rem),
+    #f3f6fb;
+}
+
+body.theme-dark {
+  color: #e8ecf5;
+  background:
+    radial-gradient(ellipse at top left, rgba(91, 124, 250, 0.18), transparent 34rem),
+    #111827;
+}
+
+body.theme-dark .resource-card,
+body.theme-dark .detail-card {
+  border-color: #303b50;
+  background: rgba(31, 41, 59, 0.92);
+}
+
+body.theme-dark .subtitle,
+body.theme-dark .resource-meta,
+body.theme-dark dl,
+body.theme-dark .empty-state {
+  color: #aab5ca;
+}
+
+.container {
+  width: min(100% - 2rem, 760px);
+  margin: 0 auto;
+  padding: 4rem 0;
+}
+
+.page-header {
+  margin-bottom: 2rem;
+}
+
+.eyebrow {
+  margin: 0 0 0.5rem;
+  color: #5268d8;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(2rem, 6vw, 3.25rem);
+  letter-spacing: -0.045em;
+}
+
+.subtitle {
+  margin: 0.75rem 0 0;
+  color: #64708a;
+  font-size: 1.05rem;
+}
+
+.resource-list {
+  display: grid;
+  gap: 0.85rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.resource-card,
+.detail-card {
+  border: 1px solid #e1e7f2;
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 12px 32px rgba(37, 52, 89, 0.06);
+}
+
+.resource-card a {
+  display: grid;
+  gap: 0.55rem;
+  padding: 1.25rem 1.5rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.resource-card a:hover .resource-title {
+  color: #5268d8;
+}
+
+.resource-title {
+  font-size: 1.15rem;
+  font-weight: 650;
+  transition: color 140ms ease;
+}
+
+.resource-meta,
+dl {
+  color: #758099;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.detail-card {
+  margin-top: 1.5rem;
+  padding: clamp(1.5rem, 5vw, 2.5rem);
+}
+
+.detail-card h1 {
+  overflow-wrap: anywhere;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: minmax(7rem, 0.35fr) 1fr;
+  gap: 0.75rem 1rem;
+  margin: 2rem 0 0;
+}
+
+dt {
+  font-weight: 650;
+}
+
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.back-link {
+  color: #5268d8;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.back-link:hover {
+  text-decoration: underline;
+}
+
+.empty-state {
+  padding: 1.5rem;
+  border: 1px dashed #cbd4e4;
+  border-radius: 1rem;
+  color: #64708a;
+  text-align: center;
+}

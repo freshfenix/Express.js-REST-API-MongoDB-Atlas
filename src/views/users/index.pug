@@ -1,0 +1,23 @@
+doctype html
+html(lang="uk")
+  head
+    meta(charset="utf-8")
+    meta(name="viewport" content="width=device-width, initial-scale=1")
+    title Користувачі
+    link(rel="icon" href="/favicon.ico")
+    link(rel="stylesheet" href="/styles/site.css")
+  body(class="theme-" + theme)
+    main.container
+      header.page-header
+        p.eyebrow Express REST API
+        h1 Користувачі
+        p.subtitle Список користувачів системи
+      if users.length
+        ul.resource-list
+          each user in users
+            li.resource-card
+              a(href="/users/" + encodeURIComponent(user.id))
+                span.resource-title= user.name
+                span.resource-meta ID: #{user.id}
+      else
+        p.empty-state Користувачів поки немає.
