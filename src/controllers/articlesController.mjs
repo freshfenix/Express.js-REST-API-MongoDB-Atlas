@@ -4,16 +4,32 @@ import { sendResource } from '../utils/resourceResponse.mjs'
 import { sendText } from '../utils/sendText.mjs'
 import { isMongoConnected } from '../models/database.mjs'
 import { MongoArticle } from '../models/mongoArticles.mjs'
+import { createCollectionOperations } from './collectionOperations.mjs'
+import { getProjectedFields, toMongoProjection } from '../utils/projection.mjs'
+
+export const articleCollectionOperations = createCollectionOperations({
+  field: 'title',
+  map: articles,
+  model: MongoArticle
+})
 
 export const getArticles = async (req, res, next) => {
   let result
+  const fields = getProjectedFields(req.query.fields, ['id', 'title'])
+  if (!fields) return sendText(res, 400, 'Bad Request')
 
   try {
     if (isMongoConnected()) {
-      const records = await MongoArticle.find({}).lean()
-      result = records.map(({ _id, title }) => ({ id: _id, title }))
+      const records = await MongoArticle.find({}, toMongoProjection(fields)).lean()
+      result = records.map(({ _id, title }) => ({
+        id: _id,
+        ...(fields.includes('title') ? { title } : {})
+      }))
     } else {
       result = Array.from(articles, ([id, article]) => ({ id, title: article.title }))
+      result = result.map((article) =>
+        Object.fromEntries(Object.entries(article).filter(([key]) => fields.includes(key)))
+      )
     }
   } catch (error) {
     return next(error)
@@ -31,7 +47,7 @@ export const createArticle = async (req, res, next) => {
 
   try {
     if (isMongoConnected()) {
-      await MongoArticle.create({ _id: id, title })
+      await MongoArticle.collection.insertOne({ _id: id, title })
     } else {
       articles.set(id, { title })
     }
@@ -69,12 +85,12 @@ export const updateArticle = async (req, res, next) => {
 
   try {
     if (isMongoConnected()) {
-      const article = await MongoArticle.findByIdAndUpdate(
-        id,
-        { title },
-        { new: true, runValidators: true }
-      ).lean()
-      if (!article) return sendText(res, 404, 'Not Found')
+      const result = await MongoArticle.replaceOne(
+        { _id: id },
+        { _id: id, title },
+        { runValidators: true }
+      )
+      if (result.matchedCount === 0) return sendText(res, 404, 'Not Found')
     } else {
       if (!articles.has(id)) return sendText(res, 404, 'Not Found')
       articles.set(id, { title })
@@ -87,13 +103,18 @@ export const updateArticle = async (req, res, next) => {
   sendResource(req, res, 200, { id, title })
 }
 
+export const updateArticleOne = articleCollectionOperations.updateOne
+export const updateArticlesMany = articleCollectionOperations.updateMany
+export const insertArticlesMany = articleCollectionOperations.insertMany
+export const deleteArticlesMany = articleCollectionOperations.deleteMany
+
 export const deleteArticle = async (req, res, next) => {
   const id = req.params.articleId
 
   try {
     if (isMongoConnected()) {
-      const deleted = await MongoArticle.findByIdAndDelete(id)
-      if (!deleted) return sendText(res, 404, 'Not Found')
+      const deleted = await MongoArticle.deleteOne({ _id: id })
+      if (deleted.deletedCount === 0) return sendText(res, 404, 'Not Found')
     } else {
       if (!articles.has(id)) return sendText(res, 404, 'Not Found')
       articles.delete(id)

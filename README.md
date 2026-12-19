@@ -48,16 +48,15 @@ PORT=3001 npm start
 ## Маршрути
 
 - `GET /` - кореневий маршрут.
-- `GET /users` - отримати список користувачів.
-- `POST /users` - створити користувача.
-- `GET /users/:userId` - отримати користувача.
-- `PUT /users/:userId` - оновити користувача.
-- `DELETE /users/:userId` - видалити користувача.
-- `GET /articles` - отримати список статей.
-- `POST /articles` - створити статтю.
-- `GET /articles/:articleId` - отримати статтю.
-- `PUT /articles/:articleId` - оновити статтю.
-- `DELETE /articles/:articleId` - видалити статтю.
+- `GET /users` і `GET /articles` - отримати документи з відповідних колекцій; параметр `fields` задає проєкцію.
+- `POST /users` і `POST /articles` - вставити один документ (`insertOne`).
+- `POST /users/bulk` і `POST /articles/bulk` - вставити масив документів (`insertMany`).
+- `GET /users/:userId` і `GET /articles/:articleId` - отримати один документ.
+- `PATCH /users/:id` і `PATCH /articles/:id` - оновити одне поле одного документа (`updateOne`).
+- `PATCH /users/bulk` і `PATCH /articles/bulk` - оновити поле в документах, що відповідають фільтру (`updateMany`).
+- `PUT /users/:userId` і `PUT /articles/:articleId` - замінити документ (`replaceOne`).
+- `DELETE /users/:userId` і `DELETE /articles/:articleId` - видалити один документ (`deleteOne`).
+- `DELETE /users/bulk` і `DELETE /articles/bulk` - видалити документи за фільтром (`deleteMany`).
 - `POST /auth/register` - зареєструвати обліковий запис за `email`, `password` (щонайменше 8 символів) та необов'язковим `name`.
 - `POST /auth/login` - увійти за `email` і `password`.
 - `GET /auth/me` - отримати профіль з валідним JWT у cookie або заголовку Bearer.
@@ -65,7 +64,107 @@ PORT=3001 npm start
 - `GET /protected` - захищений маршрут для сесії, створеної Passport.
 - `GET /preferences/theme` і `POST /preferences/theme` - отримати або зберегти тему `light` чи `dark` у cookie.
 
-При роботі з MongoDB Atlas GET-маршрути повертають дані з колекцій бази. JSON-відповідь містить ідентифікатор у полі `id`, а HTML-відповідь відображає отримані записи через Pug або EJS.
+У MongoDB Atlas використовуються колекції `users` (поле `name`) і `articles` (поле `title`). Для обох ресурсів працюють однакові операції; нижче наведені приклади для користувачів. У прикладах відповідь показана як JSON. Ідентифікатори створюються сервером у форматі UUID.
+
+### Читання та проєкція
+
+Список читається методом MongoDB `find()`. Необов'язковий параметр `fields` передає проєкцію до запиту; `id` включається до відповіді завжди.
+
+```bash
+curl 'http://localhost:3000/users?fields=name'
+```
+
+```json
+[
+  { "id": "user-uuid", "name": "Олена" }
+]
+```
+
+Для статей запит `GET /articles?fields=title` повертає масив `{ "id": "article-uuid", "title": "Новина" }`. Невідоме поле проєкції повертає `400 Bad Request`. HTML-подання списків також використовує результати цього запиту.
+
+### Створення одного або багатьох документів
+
+`POST /users` виконує `MongoUser.collection.insertOne()`; для статей відповідно викликається `MongoArticle.collection.insertOne()`.
+
+```bash
+curl -X POST http://localhost:3000/users \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Олена"}'
+```
+
+```json
+{ "id": "згенерований-uuid", "name": "Олена" }
+```
+
+`POST /users/bulk` виконує `insertMany()`. Тіло має містити непорожній масив `documents`; кожен документ повинен мати непорожнє поле `name`. Для статей використовуйте `POST /articles/bulk` і поле `title`.
+
+```bash
+curl -X POST http://localhost:3000/users/bulk \
+  -H 'Content-Type: application/json' \
+  -d '{"documents":[{"name":"Олена"},{"name":"Іван"}]}'
+```
+
+```json
+{ "insertedCount": 2, "ids": ["uuid-1", "uuid-2"] }
+```
+
+Успішне створення повертає `201 Created`; некоректне тіло — `400 Bad Request`.
+
+### Оновлення одного або багатьох документів
+
+`PATCH /users/:id` викликає `updateOne()` з фільтром за `_id`. Для статей використовується `PATCH /articles/:id` з непорожнім полем `title`.
+
+```bash
+curl -X PATCH http://localhost:3000/users/uuid-1 \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Олена К."}'
+```
+
+```json
+{ "id": "uuid-1", "name": "Олена К." }
+```
+
+`PATCH /users/bulk` викликає `updateMany()`. Фільтр є обов'язковим і може містити точне значення `name` або `_id`; `update` приймає нове значення `name`. Аналогічно `PATCH /articles/bulk` використовує `title`.
+
+```bash
+curl -X PATCH http://localhost:3000/users/bulk \
+  -H 'Content-Type: application/json' \
+  -d '{"filter":{"name":"Олена"},"update":{"name":"Олена К."}}'
+```
+
+```json
+{ "matchedCount": 1, "modifiedCount": 1 }
+```
+
+### Заміна документа
+
+`PUT /users/:userId` викликає `replaceOne()` за `_id` і замінює документ повністю. У поточній схемі документ користувача складається з `name` та серверного `_id`; для статей використовуйте `PUT /articles/:articleId` з полем `title`.
+
+```bash
+curl -X PUT http://localhost:3000/users/uuid-1 \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Нове ім’я"}'
+```
+
+```json
+{ "id": "uuid-1", "name": "Нове ім’я" }
+```
+
+### Видалення одного або багатьох документів
+
+`DELETE /users/:userId` виконує `deleteOne()` за `_id` і повертає `204 No Content` без тіла. Маршрут статей: `DELETE /articles/:articleId`.
+
+`DELETE /users/bulk` виконує `deleteMany()` за точним фільтром `name` або `_id`; `DELETE /articles/bulk` фільтрує за `title` або `_id`. Порожній або некоректний фільтр відхиляється, щоб уникнути випадкового видалення всієї колекції.
+
+```bash
+curl -X DELETE http://localhost:3000/users/bulk \
+  -H 'Content-Type: application/json' \
+  -d '{"filter":{"name":"Олена К."}}'
+```
+
+```json
+{ "deletedCount": 1 }
+```
 
 Відповіді помилок є текстовими: `Not Found`, `Bad Request`, `Unauthorized`, `Forbidden` або `Internal Server Error`. GET-маршрути користувачів віддають HTML-сторінки на Pug, а статей — на EJS, якщо клієнт передає `Accept: text/html`. Для API-відповідей передавайте `Accept: application/json` (JSON також використовується за замовчуванням); для текстового представлення JSON передайте `Accept: text/plain`.
 

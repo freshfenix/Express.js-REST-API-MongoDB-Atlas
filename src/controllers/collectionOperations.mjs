@@ -1,0 +1,145 @@
+import { randomUUID } from 'node:crypto'
+import { isMongoConnected } from '../models/database.mjs'
+import { sendText } from '../utils/sendText.mjs'
+
+const isPlainObject = (value) =>
+  value !== null && typeof value === 'object' && !Array.isArray(value)
+
+const parseFilter = (value, field) => {
+  if (!isPlainObject(value) || Object.keys(value).length !== 1) return null
+  const [key] = Object.keys(value)
+  if (!['_id', field].includes(key)) return null
+  if (typeof value[key] !== 'string' || value[key].trim() === '') return null
+  return { [key]: value[key].trim() }
+}
+
+export const createCollectionOperations = ({ field, map, model }) => ({
+  insertMany: async (req, res, next) => {
+    const documents = req.body?.documents
+    if (!Array.isArray(documents) || documents.length === 0 ||
+        documents.some((document) =>
+          !isPlainObject(document) ||
+          Object.keys(document).length !== 1 ||
+          typeof document[field] !== 'string' ||
+          document[field].trim() === ''
+        )) {
+      return sendText(res, 400, 'Bad Request')
+    }
+
+    const records = documents.map((document) => ({
+      _id: randomUUID(),
+      [field]: document[field].trim()
+    }))
+
+    try {
+      let ids
+      if (isMongoConnected()) {
+        const inserted = await model.insertMany(records)
+        ids = inserted.map(({ _id }) => String(_id))
+      } else {
+        records.forEach(({ _id, ...document }) => map.set(_id, document))
+        ids = records.map(({ _id }) => _id)
+      }
+
+      res.status(201).json({ insertedCount: ids.length, ids })
+    } catch (error) {
+      next(error)
+    }
+  },
+
+  updateOne: async (req, res, next) => {
+    const value = req.body?.[field]
+    if (typeof value !== 'string' || value.trim() === '' ||
+        Object.keys(req.body || {}).length !== 1) {
+      return sendText(res, 400, 'Bad Request')
+    }
+
+    const id = req.params.id
+    const update = { [field]: value.trim() }
+
+    try {
+      if (isMongoConnected()) {
+        const result = await model.updateOne(
+          { _id: id },
+          { $set: update },
+          { runValidators: true }
+        )
+        if (result.matchedCount === 0) return sendText(res, 404, 'Not Found')
+      } else {
+        const current = map.get(id)
+        if (!current) return sendText(res, 404, 'Not Found')
+        map.set(id, { ...current, ...update })
+      }
+      res.status(200).json({ id, ...update })
+    } catch (error) {
+      next(error)
+    }
+  },
+
+  updateMany: async (req, res, next) => {
+    const filter = parseFilter(req.body?.filter, field)
+    const value = req.body?.update?.[field]
+    if (!filter || !isPlainObject(req.body?.update) ||
+        Object.keys(req.body.update).length !== 1 ||
+        typeof value !== 'string' || value.trim() === '') {
+      return sendText(res, 400, 'Bad Request')
+    }
+
+    const update = { [field]: value.trim() }
+    try {
+      let matchedCount = 0
+      let modifiedCount = 0
+      if (isMongoConnected()) {
+        const result = await model.updateMany(
+          filter,
+          { $set: update },
+          { runValidators: true }
+        )
+        matchedCount = result.matchedCount
+        modifiedCount = result.modifiedCount
+      } else {
+        for (const [id, document] of map) {
+          const filterValue = filter._id === undefined ? document[field] : id
+          const expected = filter._id === undefined ? filter[field] : filter._id
+          if (filterValue === expected) {
+            matchedCount += 1
+            if (document[field] !== update[field]) {
+              map.set(id, { ...document, ...update })
+              modifiedCount += 1
+            }
+          }
+        }
+      }
+      res.status(200).json({ matchedCount, modifiedCount })
+    } catch (error) {
+      next(error)
+    }
+  },
+
+  deleteMany: async (req, res, next) => {
+    const filter = parseFilter(req.body?.filter, field)
+    if (!filter || Object.keys(req.body || {}).length !== 1) {
+      return sendText(res, 400, 'Bad Request')
+    }
+
+    try {
+      let deletedCount = 0
+      if (isMongoConnected()) {
+        const result = await model.deleteMany(filter)
+        deletedCount = result.deletedCount
+      } else {
+        for (const [id, document] of map) {
+          const filterValue = filter._id === undefined ? document[field] : id
+          const expected = filter._id === undefined ? filter[field] : filter._id
+          if (filterValue === expected) {
+            map.delete(id)
+            deletedCount += 1
+          }
+        }
+      }
+      res.status(200).json({ deletedCount })
+    } catch (error) {
+      next(error)
+    }
+  }
+})

@@ -4,16 +4,32 @@ import { sendResource } from '../utils/resourceResponse.mjs'
 import { sendText } from '../utils/sendText.mjs'
 import { isMongoConnected } from '../models/database.mjs'
 import { MongoUser } from '../models/mongoUsers.mjs'
+import { createCollectionOperations } from './collectionOperations.mjs'
+import { getProjectedFields, toMongoProjection } from '../utils/projection.mjs'
+
+export const userCollectionOperations = createCollectionOperations({
+  field: 'name',
+  map: users,
+  model: MongoUser
+})
 
 export const getUsers = async (req, res, next) => {
   let result
+  const fields = getProjectedFields(req.query.fields, ['id', 'name'])
+  if (!fields) return sendText(res, 400, 'Bad Request')
 
   try {
     if (isMongoConnected()) {
-      const records = await MongoUser.find({}).lean()
-      result = records.map(({ _id, name }) => ({ id: _id, name }))
+      const records = await MongoUser.find({}, toMongoProjection(fields)).lean()
+      result = records.map(({ _id, name }) => ({
+        id: _id,
+        ...(fields.includes('name') ? { name } : {})
+      }))
     } else {
       result = Array.from(users, ([id, user]) => ({ id, name: user.name }))
+      result = result.map((user) =>
+        Object.fromEntries(Object.entries(user).filter(([key]) => fields.includes(key)))
+      )
     }
   } catch (error) {
     return next(error)
@@ -31,7 +47,7 @@ export const createUser = async (req, res, next) => {
 
   try {
     if (isMongoConnected()) {
-      await MongoUser.create({ _id: id, name })
+      await MongoUser.collection.insertOne({ _id: id, name })
     } else {
       users.set(id, { name })
     }
@@ -69,12 +85,12 @@ export const updateUser = async (req, res, next) => {
 
   try {
     if (isMongoConnected()) {
-      const user = await MongoUser.findByIdAndUpdate(
-        id,
-        { name },
-        { new: true, runValidators: true }
-      ).lean()
-      if (!user) return sendText(res, 404, 'Not Found')
+      const result = await MongoUser.replaceOne(
+        { _id: id },
+        { _id: id, name },
+        { runValidators: true }
+      )
+      if (result.matchedCount === 0) return sendText(res, 404, 'Not Found')
     } else {
       if (!users.has(id)) return sendText(res, 404, 'Not Found')
       users.set(id, { name })
@@ -87,13 +103,18 @@ export const updateUser = async (req, res, next) => {
   sendResource(req, res, 200, { id, name })
 }
 
+export const updateUserOne = userCollectionOperations.updateOne
+export const updateUsersMany = userCollectionOperations.updateMany
+export const insertUsersMany = userCollectionOperations.insertMany
+export const deleteUsersMany = userCollectionOperations.deleteMany
+
 export const deleteUser = async (req, res, next) => {
   const id = req.params.userId
 
   try {
     if (isMongoConnected()) {
-      const deleted = await MongoUser.findByIdAndDelete(id)
-      if (!deleted) return sendText(res, 404, 'Not Found')
+      const deleted = await MongoUser.deleteOne({ _id: id })
+      if (deleted.deletedCount === 0) return sendText(res, 404, 'Not Found')
     } else {
       if (!users.has(id)) return sendText(res, 404, 'Not Found')
       users.delete(id)

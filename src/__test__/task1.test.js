@@ -180,6 +180,59 @@ describe('Express REST API', () => {
       expect(response.status).toBe(404)
       expect(response.text).toMatch(/Not Found/i)
     })
+
+    test('GET /users підтримує проєкцію полів', async () => {
+      const response = await request(app).get('/users?fields=name')
+
+      expect(response.status).toBe(200)
+      expect(response.body.length).toBeGreaterThan(0)
+      response.body.forEach((user) => {
+        expect(user).toHaveProperty('id')
+        expect(user).toHaveProperty('name')
+      })
+
+      const invalid = await request(app).get('/users?fields=email')
+      expect(invalid.status).toBe(400)
+    })
+
+    test('POST/PATCH/DELETE /users/bulk insertMany, updateMany та deleteMany', async () => {
+      const initialName = `Bulk user ${Date.now()}`
+      const updatedName = `${initialName} updated`
+
+      const inserted = await request(app)
+        .post('/users/bulk')
+        .send({ documents: [{ name: initialName }, { name: initialName }] })
+      expect(inserted.status).toBe(201)
+      expect(inserted.body.insertedCount).toBe(2)
+      expect(inserted.body.ids).toHaveLength(2)
+
+      const updated = await request(app)
+        .patch('/users/bulk')
+        .send({ filter: { name: initialName }, update: { name: updatedName } })
+      expect(updated.status).toBe(200)
+      expect(updated.body).toEqual({ matchedCount: 2, modifiedCount: 2 })
+
+      const deleted = await request(app)
+        .delete('/users/bulk')
+        .send({ filter: { name: updatedName } })
+      expect(deleted.status).toBe(200)
+      expect(deleted.body).toEqual({ deletedCount: 2 })
+    })
+
+    test('PATCH /users/:id updates one user and rejects an empty bulk filter', async () => {
+      const created = await request(app).post('/users').send({ name: 'Patch candidate' })
+      const updatedName = 'Patched user'
+      const updated = await request(app)
+        .patch(`/users/${created.body.id}`)
+        .send({ name: updatedName })
+      expect(updated.status).toBe(200)
+      expect(updated.body).toEqual({ id: created.body.id, name: updatedName })
+
+      const unsafeDelete = await request(app).delete('/users/bulk').send({ filter: {} })
+      expect(unsafeDelete.status).toBe(400)
+
+      await request(app).delete(`/users/${created.body.id}`)
+    })
   })
 
   // Тестування маршрутів "/articles"

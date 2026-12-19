@@ -7,7 +7,7 @@ export const articlesAccess = (req, res, next) => {
     return sendText(res, 403, 'Forbidden')
   }
 
-  if (['POST', 'PUT', 'DELETE'].includes(req.method) &&
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) &&
       role && !['admin', 'editor'].includes(role.toLowerCase())) {
     return sendText(res, 403, 'Forbidden')
   }
