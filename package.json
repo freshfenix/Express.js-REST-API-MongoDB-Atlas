@@ -28,7 +28,7 @@
   },
   "scripts": {
     "start": "node src/server.mjs",
-    "dev": "nodemon src/server.mjs",
+    "dev": "nodemon --legacy-watch src/server.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage"

@@ -40,6 +40,64 @@ PORT=3000
 
 Для тестів автоматично встановлюється `STORAGE_MODE=memory`, а змінні MongoDB URI очищуються у `vitest.setup.js`. Це ізолює тестові дані від Atlas і запобігає змінам реальних документів під час прогону тестів.
 
+## Запуск через Docker Compose
+
+Проєкт містить окремі контейнери для Express-додатка та MongoDB. Файл [Dockerfile](/Users/vika/Downloads/Express-1-main/Dockerfile) використовує `node:lts`, встановлює залежності в `/app`, відкриває порт `3000` і запускає сервер через Nodemon.
+
+Файл [docker-compose.yml](/Users/vika/Downloads/Express-1-main/docker-compose.yml) описує два сервісу:
+
+- `app` — Express-додаток на порту `3000`;
+- `mongo` — офіційний образ `mongo:7` із постійним Docker volume.
+
+Сервіс `app` отримує налаштування:
+
+```text
+PORT=3000
+STORAGE_MODE=mongo
+MONGODB_URI=mongodb://mongo:27017/express_db
+```
+
+Запуск усіх контейнерів:
+
+```bash
+docker compose up --build
+```
+
+Або у фоновому режимі:
+
+```bash
+docker compose up --build -d
+```
+
+Перевірка сервера:
+
+```bash
+curl http://localhost:3000/
+```
+
+Очікувана відповідь: `Get root route`.
+
+Для перевірки API в Docker:
+
+```bash
+curl http://localhost:3000/users
+curl http://localhost:3000/articles
+```
+
+Автоматичне оновлення коду забезпечене bind mount `.:/app` у Compose-конфігурації. Зміни файлів локального проєкту відображаються всередині контейнера, а Nodemon із `--legacy-watch` перезапускає Node.js-процес. Каталог `app_node_modules` окремим volume зберігає залежності всередині контейнера.
+
+Зупинка контейнерів:
+
+```bash
+docker compose down
+```
+
+Для видалення також даних MongoDB:
+
+```bash
+docker compose down -v
+```
+
 ## Запуск
 
 ```bash
