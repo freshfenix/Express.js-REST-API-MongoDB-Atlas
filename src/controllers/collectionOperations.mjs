@@ -5,6 +5,12 @@ import { sendText } from '../utils/sendText.mjs'
 const isPlainObject = (value) =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
 
+const isValidValue = (value, field) => {
+  const maxLength = field === 'name' ? 100 : 200
+  return typeof value === 'string' && value.trim().length >= 2 &&
+    value.trim().length <= maxLength
+}
+
 const parseFilter = (value, field) => {
   if (!isPlainObject(value) || Object.keys(value).length !== 1) return null
   const [key] = Object.keys(value)
@@ -20,8 +26,7 @@ export const createCollectionOperations = ({ field, map, model }) => ({
         documents.some((document) =>
           !isPlainObject(document) ||
           Object.keys(document).length !== 1 ||
-          typeof document[field] !== 'string' ||
-          document[field].trim() === ''
+          !isValidValue(document[field], field)
         )) {
       return sendText(res, 400, 'Bad Request')
     }
@@ -49,7 +54,7 @@ export const createCollectionOperations = ({ field, map, model }) => ({
 
   updateOne: async (req, res, next) => {
     const value = req.body?.[field]
-    if (typeof value !== 'string' || value.trim() === '' ||
+    if (!isValidValue(value, field) ||
         Object.keys(req.body || {}).length !== 1) {
       return sendText(res, 400, 'Bad Request')
     }
@@ -81,7 +86,7 @@ export const createCollectionOperations = ({ field, map, model }) => ({
     const value = req.body?.update?.[field]
     if (!filter || !isPlainObject(req.body?.update) ||
         Object.keys(req.body.update).length !== 1 ||
-        typeof value !== 'string' || value.trim() === '') {
+        !isValidValue(value, field)) {
       return sendText(res, 400, 'Bad Request')
     }
 

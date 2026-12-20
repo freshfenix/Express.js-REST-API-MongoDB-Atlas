@@ -42,7 +42,7 @@ PORT=3000
 
 ## Моделі та схеми Mongoose
 
-Підключення до MongoDB налаштовано через `mongoose.connect()` у [src/models/database.mjs](/Users/vika/Downloads/Express-1-main/src/models/database.mjs). Усі операції MongoDB виконуються через Mongoose-моделі, не через безпосередній MongoDB Driver API.
+Підключення до MongoDB налаштовано через `mongoose.connect()` у `src/models/database.mjs`. Усі операції MongoDB виконуються через Mongoose-моделі, не через безпосередній MongoDB Driver API.
 
 | Модель | Колекція | Схема | Валідація та індексація |
 |---|---|---|---|
@@ -72,7 +72,7 @@ PORT=3001 npm start
 - `GET /users` і `GET /articles` - отримати документи з відповідних колекцій; параметр `fields` задає проєкцію.
 - `GET /users/cursor` і `GET /articles/cursor` - потоково прочитати обмежену сторінку документів через курсор.
 - `GET /users/stats` і `GET /articles/stats` - агрегована статистика колекції.
-- `POST /users` і `POST /articles` - вставити один документ (`insertOne`).
+- `POST /users` і `POST /articles` - створити один документ через Mongoose `create()`.
 - `POST /users/bulk` і `POST /articles/bulk` - вставити масив документів (`insertMany`).
 - `GET /users/:userId` і `GET /articles/:articleId` - отримати один документ.
 - `PATCH /users/:id` і `PATCH /articles/:id` - оновити одне поле одного документа (`updateOne`).
@@ -160,7 +160,7 @@ curl -X POST http://localhost:3000/users \
 { "id": "згенерований-uuid", "name": "Олена" }
 ```
 
-`POST /users/bulk` виконує `insertMany()`. Тіло має містити непорожній масив `documents`; кожен документ повинен мати непорожнє поле `name`. Для статей використовуйте `POST /articles/bulk` і поле `title`.
+`POST /users/bulk` виконує `insertMany()`. Тіло має містити непорожній масив `documents`; кожне поле `name` має містити 2–100 символів після обрізання пробілів. Для статей використовуйте `POST /articles/bulk` і поле `title` довжиною 2–200 символів.
 
 ```bash
 curl -X POST http://localhost:3000/users/bulk \
@@ -239,6 +239,32 @@ curl -X DELETE http://localhost:3000/users/bulk \
 - `src/public/favicon.ico` - favicon, доступний за адресою `/favicon.ico`.
 - `src/public/site.css` - спільні адаптивні стилі, доступні за адресою `/styles/site.css`; темна тема застосовується до HTML-сторінок за cookie.
 
+## Інтеграція з React
+
+API приймає JSON та доступне React-застосунку з іншого origin. За замовчуванням дозволено `http://localhost:5173` (Vite). Змініть `FRONTEND_ORIGIN` у `.env`, якщо frontend має іншу адресу. Для кількох origin перелічіть їх через кому. CORS дозволяє методи `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, заголовки `Content-Type` та `Authorization`, і credentials.
+
+React може виконати вхід, а далі надсилати HttpOnly cookie разом із запитами:
+
+```js
+await fetch('http://localhost:3000/auth/login', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  credentials: 'include',
+  body: JSON.stringify({ email, password })
+})
+
+const response = await fetch('http://localhost:3000/users', {
+  credentials: 'include'
+})
+
+if (!response.ok) throw new Error(`API request failed: ${response.status}`)
+const users = await response.json()
+```
+
+`POST /auth/login` і `POST /auth/register` встановлюють HttpOnly cookie. Браузер керує cookie самостійно, а ресурсні маршрути приймають цю cookie або заголовок Bearer. Для localhost React і API достатньо `credentials: 'include'`; у production перевірте cookie `SameSite`/`Secure` налаштування відповідно до доменів розгортання.
+
+Поточний репозиторій містить backend, але не сам React-клієнт. Перевірки покривають HTTP API, CORS preflight, авторизацію і відповіді, які використовує frontend; окрему взаємодію з React UI можна протестувати після підключення клієнтського репозиторію.
+
 Приклад отримання HTML-сторінки:
 
 ```bash
@@ -271,7 +297,7 @@ curl -H "Accept: text/html" http://localhost:3000/users
 
 - Реєстрація та вхід встановлюють cookie `authToken` з прапорцем `HttpOnly` і терміном дії 1 година; JWT не повертається в JSON.
 - Для production обов'язково задайте стабільний `JWT_SECRET` щонайменше з 32 байтів. У режимі розробки без нього генерується тимчасовий секрет при запуску.
-- Паролі зберігаються у вигляді хешу scrypt, а облікові записи в цьому навчальному проєкті зберігаються в пам'яті.
+- Паролі зберігаються як scrypt-хеш із випадковою сіллю; облікові записи зберігаються в `auth_users` через Mongoose у Mongo режимі або в пам'яті в memory режимі.
 - Тема записується в cookie `siteTheme` на один рік. Запит приймає JSON `{"theme":"dark"}` або `{"theme":"light"}`.
 
 Приклади:

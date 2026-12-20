@@ -206,11 +206,21 @@ describe('Express REST API', () => {
       expect(inserted.body.insertedCount).toBe(2)
       expect(inserted.body.ids).toHaveLength(2)
 
+      const invalidInsert = await request(app)
+        .post('/users/bulk')
+        .send({ documents: [{ name: 'x' }] })
+      expect(invalidInsert.status).toBe(400)
+
       const updated = await request(app)
         .patch('/users/bulk')
         .send({ filter: { name: initialName }, update: { name: updatedName } })
       expect(updated.status).toBe(200)
       expect(updated.body).toEqual({ matchedCount: 2, modifiedCount: 2 })
+
+      const invalidUpdate = await request(app)
+        .patch('/users/bulk')
+        .send({ filter: { name: initialName }, update: { name: 'x' } })
+      expect(invalidUpdate.status).toBe(400)
 
       const deleted = await request(app)
         .delete('/users/bulk')
@@ -629,6 +639,10 @@ describe('Express REST API', () => {
       expect(profile.status).toBe(200)
       expect(profile.body.user).toMatchObject({ email, name: 'Cookie User' })
 
+      const cookieAuthenticatedUsers = await agent.get('/users')
+      expect(cookieAuthenticatedUsers.status).toBe(200)
+      expect(cookieAuthenticatedUsers.body).toBeInstanceOf(Array)
+
       const invalidLogin = await agent
         .post('/auth/login')
         .send({ email, password: 'incorrect-password' })
@@ -698,6 +712,31 @@ describe('Express REST API', () => {
   })
 
   describe('HTTP request handling', () => {
+    test('CORS allows the configured React origin and API preflight headers', async () => {
+      const previousOrigin = process.env.FRONTEND_ORIGIN
+      process.env.FRONTEND_ORIGIN = 'http://localhost:5173'
+
+      const preflight = await request(app)
+        .options('/auth/login')
+        .set('Origin', 'http://localhost:5173')
+        .set('Access-Control-Request-Method', 'POST')
+        .set('Access-Control-Request-Headers', 'authorization,content-type')
+
+      expect(preflight.status).toBe(204)
+      expect(preflight.headers['access-control-allow-origin']).toBe('http://localhost:5173')
+      expect(preflight.headers['access-control-allow-credentials']).toBe('true')
+      expect(preflight.headers['access-control-allow-methods']).toContain('POST')
+      expect(preflight.headers['access-control-allow-headers']).toContain('Authorization')
+
+      const disallowedOrigin = await request(app)
+        .get('/')
+        .set('Origin', 'https://unknown.example')
+      expect(disallowedOrigin.headers['access-control-allow-origin']).toBeUndefined()
+
+      if (previousOrigin === undefined) delete process.env.FRONTEND_ORIGIN
+      else process.env.FRONTEND_ORIGIN = previousOrigin
+    })
+
     test('Dynamic API responses are not cached', async () => {
       const response = await request(app).get('/users').set('Accept', 'application/json')
 

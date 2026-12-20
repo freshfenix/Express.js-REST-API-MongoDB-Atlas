@@ -1,5 +1,5 @@
 import { sendText } from '../utils/sendText.mjs'
-import { verifyAccessToken } from '../utils/jwt.mjs'
+import { AUTH_COOKIE_NAME, verifyAccessToken } from '../utils/jwt.mjs'
 
 export const authentication = (req, res, next) => {
   const apiKey = req.get('x-api-key')
@@ -18,6 +18,29 @@ export const authentication = (req, res, next) => {
     let payload
     try {
       payload = verifyAccessToken(match[1])
+    } catch {
+      return sendText(res, 401, 'Unauthorized')
+    }
+
+    if (typeof payload === 'string' || typeof payload.sub !== 'string' ||
+        typeof payload.email !== 'string') {
+      return sendText(res, 401, 'Unauthorized')
+    }
+
+    req.auth = {
+      authenticated: true,
+      type: 'jwt',
+      userId: payload.sub,
+      email: payload.email
+    }
+    return next()
+  }
+
+  const cookieToken = req.cookies?.[AUTH_COOKIE_NAME]
+  if (cookieToken) {
+    let payload
+    try {
+      payload = verifyAccessToken(cookieToken)
     } catch {
       return sendText(res, 401, 'Unauthorized')
     }
