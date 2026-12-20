@@ -98,6 +98,91 @@ docker compose down
 docker compose down -v
 ```
 
+## Операції Mongo Shell: studentDB
+
+Сценарій бази даних знаходиться у [mongo-shell/student-assignments.js](/Users/vika/Downloads/Express-1-main/mongo-shell/student-assignments.js). Повторюваний сценарій ініціалізації також змонтовано у MongoDB контейнер через `mongo-scripts/setup-student-db.js`; він виконується під час першого створення контейнера MongoDB.
+
+### Створення бази і колекції
+
+Відкрийте Mongo Shell всередині контейнера:
+
+```bash
+docker compose exec mongo mongosh
+```
+
+Після запуску `mongosh`:
+
+```javascript
+use studentDB
+
+db.assignments.insertMany([
+  { name: 'Олена', subject: 'Математика', score: 92 },
+  { name: 'Іван', subject: 'Бази даних', score: 78 },
+  { name: 'Марія', subject: 'Алгоритми', score: 85 },
+  { name: 'Андрій', subject: 'Фізика', score: 67 },
+  { name: 'Софія', subject: 'Програмування', score: 88 }
+])
+```
+
+Команда `insertMany()` створює колекцію `assignments` та додає п'ять документів.
+
+### Пошук балів більше 80
+
+```javascript
+db.assignments.find({ score: { $gt: 80 } })
+```
+
+Очікувані записи для початкових даних: Олена `92`, Марія `85`, Софія `88`.
+
+### Оновлення одного документа
+
+Сценарій знаходить першого студента зі `score` менше `85` та збільшує його бал на `5` методом `$inc`:
+
+```javascript
+const studentBelow85 = db.assignments.findOne({ score: { $lt: 85 } })
+
+db.assignments.updateOne(
+  { _id: studentBelow85._id },
+  { $inc: { score: 5 } }
+)
+```
+
+Для початкових даних Іван отримує `78 + 5 = 83`.
+
+### Видалення документа з найнижчим балом
+
+```javascript
+const lowestScore = db.assignments.findOne({}, { sort: { score: 1 } })
+db.assignments.deleteOne({ _id: lowestScore._id })
+```
+
+Для початкових даних видаляється Андрій з балом `67`.
+
+### Проєкція ім'я та бал
+
+```javascript
+db.assignments.find(
+  {},
+  { projection: { _id: 0, name: 1, score: 1 } }
+)
+```
+
+Очікуваний формат результату після оновлення й видалення:
+
+```text
+{ name: 'Олена', score: 92 }
+{ name: 'Іван', score: 83 }
+{ name: 'Марія', score: 85 }
+{ name: 'Софія', score: 88 }
+```
+
+Повний автоматизований сценарій для контейнера можна виконати повторно так:
+
+```bash
+docker compose exec mongo mongosh studentDB \
+  /docker-entrypoint-initdb.d/setup-student-db.js
+```
+
 ## Запуск
 
 ```bash

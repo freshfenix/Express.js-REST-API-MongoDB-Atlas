@@ -29,6 +29,7 @@
   "scripts": {
     "start": "node src/server.mjs",
     "dev": "nodemon --legacy-watch src/server.mjs",
+    "mongo:student": "docker compose exec mongo mongosh studentDB /docker-entrypoint-initdb.d/setup-student-db.js",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage"
