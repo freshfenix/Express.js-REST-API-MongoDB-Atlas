@@ -615,6 +615,16 @@ describe('Express REST API', () => {
         .send({ email: `weak-${email}`, password: 'short' })
       expect(weakPassword.status).toBe(400)
 
+      const shortName = await request(app)
+        .post('/auth/register')
+        .send({ email: `short-name-${email}`, password, name: 'x' })
+      expect(shortName.status).toBe(400)
+
+      const longName = await request(app)
+        .post('/auth/register')
+        .send({ email: `long-name-${email}`, password, name: 'x'.repeat(101) })
+      expect(longName.status).toBe(400)
+
       const profile = await agent.get('/auth/me')
       expect(profile.status).toBe(200)
       expect(profile.body.user).toMatchObject({ email, name: 'Cookie User' })
@@ -623,6 +633,11 @@ describe('Express REST API', () => {
         .post('/auth/login')
         .send({ email, password: 'incorrect-password' })
       expect(invalidLogin.status).toBe(401)
+
+      const unknownLogin = await request(app)
+        .post('/auth/login')
+        .send({ email: `unknown-${email}`, password })
+      expect(unknownLogin.status).toBe(401)
 
       const login = await agent.post('/auth/login').send({ email, password })
       expect(login.status).toBe(200)

@@ -22,15 +22,19 @@ const setAuthCookie = (res, token) => {
 
 export const register = async (req, res) => {
   const { email, password, name } = req.body ?? {}
+  const normalizedName = typeof name === 'string' ? name.trim() : ''
+  const effectiveName = normalizedName || email
   if (typeof email !== 'string' || !isEmail(email) ||
       typeof password !== 'string' || password.length < 8 ||
-      (name !== undefined && (typeof name !== 'string' || !name.trim()))) {
+      (name !== undefined && typeof name !== 'string') ||
+      typeof effectiveName !== 'string' || effectiveName.length < 2 ||
+      effectiveName.length > 100) {
     return sendText(res, 400, 'Bad Request')
   }
 
   const user = await createAuthUser({
     email,
-    name: name?.trim() || email,
+    name: effectiveName,
     password
   })
   if (!user) return sendText(res, 409, 'Conflict')

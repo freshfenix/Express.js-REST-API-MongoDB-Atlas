@@ -51,11 +51,11 @@ export const authenticateAuthUser = async (email, password) => {
 
   const salt = user ? Buffer.from(user.salt, 'hex') : randomBytes(16)
   const passwordHash = await scrypt(password, salt, passwordLength)
+  if (!user) return null
+
   const storedPasswordHash = shouldUseMongoStorage()
     ? Buffer.from(user.passwordHash, 'hex')
     : user.passwordHash
-
-  if (!user) return null
   if (!timingSafeEqual(passwordHash, storedPasswordHash)) return null
   return normalizeAuthUser(user)
 }
