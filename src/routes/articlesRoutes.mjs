@@ -8,10 +8,24 @@ import { validateField } from '../middleware/validation.mjs'
 import { resourceExists } from '../middleware/resourceExists.mjs'
 import { articles } from '../models/articles.mjs'
 import { MongoArticle } from '../models/mongoArticles.mjs'
+import { createCursorHandler } from '../controllers/cursorController.mjs'
+import { createCollectionStatsHandler } from '../controllers/statsController.mjs'
 
 const router = Router()
+const streamArticles = createCursorHandler({
+  field: 'title',
+  map: articles,
+  model: MongoArticle
+})
+const getArticleStats = createCollectionStatsHandler({
+  field: 'title',
+  map: articles,
+  model: MongoArticle
+})
 
 router.get('/', articlesAccess, getArticles)
+router.get('/cursor', articlesAccess, streamArticles)
+router.get('/stats', articlesAccess, getArticleStats)
 router.post('/bulk', articlesAccess, insertArticlesMany)
 router.patch('/bulk', articlesAccess, updateArticlesMany)
 router.delete('/bulk', articlesAccess, deleteArticlesMany)

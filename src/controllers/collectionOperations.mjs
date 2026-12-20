@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { isMongoConnected } from '../models/database.mjs'
+import { shouldUseMongoStorage } from '../models/database.mjs'
 import { sendText } from '../utils/sendText.mjs'
 
 const isPlainObject = (value) =>
@@ -33,7 +33,7 @@ export const createCollectionOperations = ({ field, map, model }) => ({
 
     try {
       let ids
-      if (isMongoConnected()) {
+      if (shouldUseMongoStorage()) {
         const inserted = await model.insertMany(records)
         ids = inserted.map(({ _id }) => String(_id))
       } else {
@@ -58,7 +58,7 @@ export const createCollectionOperations = ({ field, map, model }) => ({
     const update = { [field]: value.trim() }
 
     try {
-      if (isMongoConnected()) {
+      if (shouldUseMongoStorage()) {
         const result = await model.updateOne(
           { _id: id },
           { $set: update },
@@ -89,7 +89,7 @@ export const createCollectionOperations = ({ field, map, model }) => ({
     try {
       let matchedCount = 0
       let modifiedCount = 0
-      if (isMongoConnected()) {
+      if (shouldUseMongoStorage()) {
         const result = await model.updateMany(
           filter,
           { $set: update },
@@ -124,7 +124,7 @@ export const createCollectionOperations = ({ field, map, model }) => ({
 
     try {
       let deletedCount = 0
-      if (isMongoConnected()) {
+      if (shouldUseMongoStorage()) {
         const result = await model.deleteMany(filter)
         deletedCount = result.deletedCount
       } else {

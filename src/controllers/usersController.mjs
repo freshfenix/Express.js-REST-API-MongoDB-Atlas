@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { users } from '../models/users.mjs'
 import { sendResource } from '../utils/resourceResponse.mjs'
 import { sendText } from '../utils/sendText.mjs'
-import { isMongoConnected } from '../models/database.mjs'
+import { shouldUseMongoStorage } from '../models/database.mjs'
 import { MongoUser } from '../models/mongoUsers.mjs'
 import { createCollectionOperations } from './collectionOperations.mjs'
 import { getProjectedFields, toMongoProjection } from '../utils/projection.mjs'
@@ -19,7 +19,7 @@ export const getUsers = async (req, res, next) => {
   if (!fields) return sendText(res, 400, 'Bad Request')
 
   try {
-    if (isMongoConnected()) {
+    if (shouldUseMongoStorage()) {
       const records = await MongoUser.find({}, toMongoProjection(fields)).lean()
       result = records.map(({ _id, name }) => ({
         id: _id,
@@ -46,7 +46,7 @@ export const createUser = async (req, res, next) => {
   const name = req.validatedFields.name
 
   try {
-    if (isMongoConnected()) {
+    if (shouldUseMongoStorage()) {
       await MongoUser.collection.insertOne({ _id: id, name })
     } else {
       users.set(id, { name })
@@ -63,7 +63,7 @@ export const getUser = async (req, res, next) => {
   let user
 
   try {
-    user = isMongoConnected()
+    user = shouldUseMongoStorage()
       ? await MongoUser.findById(id).lean()
       : users.get(id)
   } catch (error) {
@@ -84,7 +84,7 @@ export const updateUser = async (req, res, next) => {
   const name = req.validatedFields.name
 
   try {
-    if (isMongoConnected()) {
+    if (shouldUseMongoStorage()) {
       const result = await MongoUser.replaceOne(
         { _id: id },
         { _id: id, name },
@@ -112,7 +112,7 @@ export const deleteUser = async (req, res, next) => {
   const id = req.params.userId
 
   try {
-    if (isMongoConnected()) {
+    if (shouldUseMongoStorage()) {
       const deleted = await MongoUser.deleteOne({ _id: id })
       if (deleted.deletedCount === 0) return sendText(res, 404, 'Not Found')
     } else {

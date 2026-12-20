@@ -26,12 +26,19 @@ cp .env.example .env
 
 ```text
 MONGODB_URI=mongodb+srv://<username>:<password>@<cluster-host>/<database>?retryWrites=true&w=majority
+STORAGE_MODE=mongo
 PORT=3000
 ```
 
 Після запуску сервер підключається до MongoDB Atlas через Mongoose. Маршрути `/users` і `/articles` читають відповідні колекції `users` та `articles`, а також підтримують створення, оновлення і видалення записів у базі.
 
-Якщо змінна `MONGODB_URI` не задана, проєкт працює в локальному резервному режимі: дані зберігаються в пам'яті в об'єктах `Map`. Це використовується для запуску без Atlas і тестового режиму.
+Режим сховища обирається явно змінною `STORAGE_MODE`:
+
+- `STORAGE_MODE=mongo` — усі операції `/users` і `/articles` використовують MongoDB. Якщо підключення втрачено або Atlas недоступний, маршрут повертає `503 Service Unavailable`, а успішне збереження не імітується через перемикання на `Map`.
+- `STORAGE_MODE=memory` — проєкт працює локально на об'єктах `Map`. Такий режим призначений для тестів та локальної демонстрації без бази.
+- Якщо `STORAGE_MODE` не задано, MongoDB вибирається автоматично за наявності `MONGODB_URI`; інакше застосовується `memory`.
+
+Для тестів автоматично встановлюється `STORAGE_MODE=memory`, а змінні MongoDB URI очищуються у `vitest.setup.js`. Це ізолює тестові дані від Atlas і запобігає змінам реальних документів під час прогону тестів.
 
 ## Запуск
 
@@ -49,6 +56,8 @@ PORT=3001 npm start
 
 - `GET /` - кореневий маршрут.
 - `GET /users` і `GET /articles` - отримати документи з відповідних колекцій; параметр `fields` задає проєкцію.
+- `GET /users/cursor` і `GET /articles/cursor` - потоково прочитати обмежену сторінку документів через курсор.
+- `GET /users/stats` і `GET /articles/stats` - агрегована статистика колекції.
 - `POST /users` і `POST /articles` - вставити один документ (`insertOne`).
 - `POST /users/bulk` і `POST /articles/bulk` - вставити масив документів (`insertMany`).
 - `GET /users/:userId` і `GET /articles/:articleId` - отримати один документ.
@@ -81,6 +90,47 @@ curl 'http://localhost:3000/users?fields=name'
 ```
 
 Для статей запит `GET /articles?fields=title` повертає масив `{ "id": "article-uuid", "title": "Новина" }`. Невідоме поле проєкції повертає `400 Bad Request`. HTML-подання списків також використовує результати цього запиту.
+
+### Потокове читання через курсор
+
+Маршрути `GET /users/cursor` та `GET /articles/cursor` повертають `application/x-ndjson`: кожен рядок є окремим JSON-об'єктом, тому клієнт може обробляти записи поступово. При підключеному Atlas сервер створює MongoDB-курсор через `collection.find()`, задає проєкцію лише потрібних полів, сортує за `_id`, застосовує `batchSize()` та перебирає курсор через `for await...of`. Документи не збираються в один великий масив, а запис у HTTP-відповідь враховує backpressure.
+
+Параметр `limit` задає кількість записів на сторінку (за замовчуванням `100`, допустимий діапазон `1–1000`). Якщо `hasMore` дорівнює `true`, передайте `nextCursor` як параметр `after`, щоб отримати наступну сторінку. Порядок `_id` стабільний, а фільтр наступної сторінки використовує `_id > after`.
+
+```bash
+curl -N 'http://localhost:3000/users/cursor?limit=2'
+```
+
+```text
+{"type":"item","data":{"id":"uuid-1","name":"Олена"}}
+{"type":"item","data":{"id":"uuid-2","name":"Іван"}}
+{"type":"meta","count":2,"hasMore":true,"nextCursor":"uuid-2"}
+```
+
+Отримання наступної сторінки:
+
+```bash
+curl -N 'http://localhost:3000/users/cursor?limit=2&after=uuid-2'
+```
+
+Для статей використовуйте `GET /articles/cursor?limit=2`; об'єкт `data` міститиме `id` та `title`. Порожній результат також завершується рядком `meta` з `count: 0`, `hasMore: false` і `nextCursor: null`. Некоректний `limit` або `after` повертає `400 Bad Request`.
+
+### Агрегована статистика
+
+`GET /users/stats` та `GET /articles/stats` виконують MongoDB aggregation pipeline. Етап `$facet` паралельно рахує кількість документів (`$count`) і кількість унікальних значень `name` або `title` (`$group` за полем і наступний `$count`). Підсумковий `$project` повертає стабільну відповідь, у тому числі для порожньої колекції.
+
+```bash
+curl http://localhost:3000/users/stats
+curl http://localhost:3000/articles/stats
+```
+
+Приклад відповіді:
+
+```json
+{ "documentCount": 12, "distinctValueCount": 10 }
+```
+
+Без `MONGODB_URI` ті самі маршрути працюють із тестовими `Map` сховищами, щоб їх можна було перевіряти локально. Цей режим не використовує MongoDB-курсор або aggregation pipeline.
 
 ### Створення одного або багатьох документів
 

@@ -7,6 +7,19 @@ export const getMongoUri = () =>
 export const isMongoConnected = () =>
   mongoose.connection.readyState === 1
 
+export const getStorageMode = () => {
+  const configured = process.env.STORAGE_MODE?.trim().toLowerCase()
+  if (configured === 'memory') return 'memory'
+  if (configured === 'mongo') return 'mongo'
+  return getMongoUri() ? 'mongo' : 'memory'
+}
+
+export const shouldUseMongoStorage = () =>
+  getStorageMode() === 'mongo'
+
+export const isMongoStorageAvailable = () =>
+  shouldUseMongoStorage() && isMongoConnected()
+
 export const connectDatabase = async () => {
   const uri = getMongoUri()
 

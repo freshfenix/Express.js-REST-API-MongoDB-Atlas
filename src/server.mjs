@@ -17,16 +17,15 @@ import { notFoundHandler, errorHandler } from './middleware/errorHandlers.mjs'
 import { preventDynamicResponseCaching } from './middleware/httpHeaders.mjs'
 import { users } from './models/users.mjs'
 import { articles } from './models/articles.mjs'
-import { sendText } from './utils/sendText.mjs'
 import { publicAuthUser } from './models/authUsers.mjs'
 import {
-  connectDB,
   connectDatabase,
   disconnectDatabase,
-  connectDB,
-  getMongoUri,
-  isMongoConnected
+  isMongoConnected,
+  getStorageMode,
+  shouldUseMongoStorage
 } from './models/database.mjs'
+import { requireMongoStorage } from './middleware/databaseAvailability.mjs'
 
 const app = express()
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url))
@@ -59,6 +58,8 @@ app.use(preventDynamicResponseCaching)
 app.use(sessionMiddleware)
 app.use(passportInitialize)
 app.use(passportSession)
+app.use('/users', requireMongoStorage)
+app.use('/articles', requireMongoStorage)
 
 app.get('/', (req, res) => {
   res.status(200).type('text/plain').send('Get root route')
@@ -68,6 +69,8 @@ app.get('/protected', requirePassportSession, (req, res) => {
   res.status(200).json({ user: publicAuthUser(req.user) })
 })
 
+app.use('/users', requireMongoStorage)
+app.use('/articles', requireMongoStorage)
 app.use('/users', usersRoutes)
 app.use('/articles', articlesRoutes)
 app.use('/auth', authRoutes)
@@ -83,7 +86,7 @@ app.use(errorHandler)
 const port = Number(process.env.PORT) || 3000
 let server
 
-if (getMongoUri()) {
+if (shouldUseMongoStorage()) {
   try {
     await connectDatabase()
     console.log('MongoDB Atlas connected')
@@ -103,5 +106,7 @@ export {
   articles,
   connectDatabase,
   disconnectDatabase,
-  isMongoConnected
+  isMongoConnected,
+  getStorageMode,
+  shouldUseMongoStorage
 }

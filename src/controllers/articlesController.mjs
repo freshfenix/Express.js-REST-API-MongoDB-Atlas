@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { articles } from '../models/articles.mjs'
 import { sendResource } from '../utils/resourceResponse.mjs'
 import { sendText } from '../utils/sendText.mjs'
-import { isMongoConnected } from '../models/database.mjs'
+import { shouldUseMongoStorage } from '../models/database.mjs'
 import { MongoArticle } from '../models/mongoArticles.mjs'
 import { createCollectionOperations } from './collectionOperations.mjs'
 import { getProjectedFields, toMongoProjection } from '../utils/projection.mjs'
@@ -19,7 +19,7 @@ export const getArticles = async (req, res, next) => {
   if (!fields) return sendText(res, 400, 'Bad Request')
 
   try {
-    if (isMongoConnected()) {
+    if (shouldUseMongoStorage()) {
       const records = await MongoArticle.find({}, toMongoProjection(fields)).lean()
       result = records.map(({ _id, title }) => ({
         id: _id,
@@ -46,7 +46,7 @@ export const createArticle = async (req, res, next) => {
   const title = req.validatedFields.title
 
   try {
-    if (isMongoConnected()) {
+    if (shouldUseMongoStorage()) {
       await MongoArticle.collection.insertOne({ _id: id, title })
     } else {
       articles.set(id, { title })
@@ -63,7 +63,7 @@ export const getArticle = async (req, res, next) => {
   let article
 
   try {
-    article = isMongoConnected()
+    article = shouldUseMongoStorage()
       ? await MongoArticle.findById(id).lean()
       : articles.get(id)
   } catch (error) {
@@ -84,7 +84,7 @@ export const updateArticle = async (req, res, next) => {
   const title = req.validatedFields.title
 
   try {
-    if (isMongoConnected()) {
+    if (shouldUseMongoStorage()) {
       const result = await MongoArticle.replaceOne(
         { _id: id },
         { _id: id, title },
@@ -112,7 +112,7 @@ export const deleteArticle = async (req, res, next) => {
   const id = req.params.articleId
 
   try {
-    if (isMongoConnected()) {
+    if (shouldUseMongoStorage()) {
       const deleted = await MongoArticle.deleteOne({ _id: id })
       if (deleted.deletedCount === 0) return sendText(res, 404, 'Not Found')
     } else {

@@ -233,6 +233,64 @@ describe('Express REST API', () => {
 
       await request(app).delete(`/users/${created.body.id}`)
     })
+
+    test('GET /users/cursor streams paged NDJSON records', async () => {
+      const firstPage = await request(app).get('/users/cursor?limit=1')
+      expect(firstPage.status).toBe(200)
+      expect(firstPage.headers['content-type']).toContain('application/x-ndjson')
+
+      const firstLines = firstPage.text.trim().split('\n').map((line) => JSON.parse(line))
+      expect(firstLines[0].type).toBe('item')
+      expect(firstLines[0].data).toHaveProperty('id')
+      expect(firstLines[0].data).toHaveProperty('name')
+      expect(firstLines.at(-1)).toMatchObject({
+        type: 'meta',
+        count: 1,
+        hasMore: true
+      })
+
+      const nextCursor = firstLines.at(-1).nextCursor
+      const secondPage = await request(app)
+        .get(`/users/cursor?limit=1&after=${encodeURIComponent(nextCursor)}`)
+      const secondLines = secondPage.text.trim().split('\n').map((line) => JSON.parse(line))
+      expect(secondPage.status).toBe(200)
+      expect(secondLines[0].data.id).not.toBe(firstLines[0].data.id)
+
+      const invalid = await request(app).get('/users/cursor?limit=1001')
+      expect(invalid.status).toBe(400)
+    })
+
+    test('GET /users/stats returns document and distinct-name counts', async () => {
+      const [usersResponse, statisticsResponse] = await Promise.all([
+        request(app).get('/users'),
+        request(app).get('/users/stats')
+      ])
+      const distinctNames = new Set(usersResponse.body.map((user) => user.name))
+
+      expect(statisticsResponse.status).toBe(200)
+      expect(statisticsResponse.body).toEqual({
+        documentCount: usersResponse.body.length,
+        distinctValueCount: distinctNames.size
+      })
+    })
+
+    test('MongoDB mode returns 503 instead of falling back to Map when disconnected', async () => {
+      const previousMode = process.env.STORAGE_MODE
+      process.env.STORAGE_MODE = 'mongo'
+      process.env.MONGODB_URI = 'mongodb://127.0.0.1:1/test-unavailable'
+
+      const response = await request(app).get('/users')
+
+      expect(response.status).toBe(503)
+      expect(response.text).toMatch(/Service Unavailable/i)
+
+      process.env.STORAGE_MODE = previousMode || 'memory'
+      delete process.env.MONGODB_URI
+
+      const recoveredResponse = await request(app).get('/users')
+      expect(recoveredResponse.status).toBe(200)
+      expect(recoveredResponse.body).toBeInstanceOf(Array)
+    })
   })
 
   // Тестування маршрутів "/articles"
@@ -247,6 +305,24 @@ describe('Express REST API', () => {
         expect(article).toHaveProperty('id')
         expect(article).toHaveProperty('title')
       })
+    })
+
+    test('GET /articles/cursor and /articles/stats expose cursor and aggregation results', async () => {
+      const [articlesResponse, statisticsResponse, cursorResponse] = await Promise.all([
+        request(app).get('/articles'),
+        request(app).get('/articles/stats'),
+        request(app).get('/articles/cursor?limit=1')
+      ])
+      const distinctTitles = new Set(articlesResponse.body.map((article) => article.title))
+      const lines = cursorResponse.text.trim().split('\n').map((line) => JSON.parse(line))
+
+      expect(statisticsResponse.body).toEqual({
+        documentCount: articlesResponse.body.length,
+        distinctValueCount: distinctTitles.size
+      })
+      expect(cursorResponse.headers['content-type']).toContain('application/x-ndjson')
+      expect(lines[0].data).toHaveProperty('title')
+      expect(lines.at(-1)).toMatchObject({ type: 'meta', count: 1 })
     })
 
     test('POST /articles повинен повертати статус 201 та правильне повідомлення, і створювати статтю', async () => {

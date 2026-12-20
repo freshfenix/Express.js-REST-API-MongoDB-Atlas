@@ -5,6 +5,7 @@ export const notFoundHandler = (req, res) => {
 }
 
 export const errorHandler = (err, req, res, next) => {
+  if (res.headersSent) return next(err)
   res.set('Cache-Control', 'no-store')
 
   if (err.type === 'entity.parse.failed') {
