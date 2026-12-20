@@ -1,5 +1,7 @@
 import { randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
+import { shouldUseMongoStorage } from './database.mjs'
+import { MongoAuthUser } from './mongoAuthUsers.mjs'
 
 const scrypt = promisify(scryptCallback)
 const passwordLength = 64
@@ -7,36 +9,85 @@ const authUsers = new Map()
 
 export const createAuthUser = async ({ email, name, password }) => {
   const normalizedEmail = email.toLowerCase()
-  if (authUsers.has(normalizedEmail)) return null
-
   const salt = randomBytes(16)
   const passwordHash = await scrypt(password, salt, passwordLength)
-  if (authUsers.has(normalizedEmail)) return null
-
   const user = {
-    id: randomUUID(),
+    _id: randomUUID(),
     email: normalizedEmail,
     name,
     salt: salt.toString('hex'),
-    passwordHash
+    passwordHash: passwordHash.toString('hex')
   }
-  authUsers.set(normalizedEmail, user)
-  return user
+
+  if (shouldUseMongoStorage()) {
+    try {
+      await MongoAuthUser.create(user)
+      return normalizeAuthUser(user)
+    } catch (error) {
+      if (error.code === 11000) return null
+      throw error
+    }
+  }
+
+  if (authUsers.has(normalizedEmail)) return null
+  const memoryUser = {
+    ...user,
+    id: user._id,
+    passwordHash: Buffer.from(user.passwordHash, 'hex')
+  }
+  authUsers.set(normalizedEmail, memoryUser)
+  return memoryUser
 }
 
 export const authenticateAuthUser = async (email, password) => {
-  const user = authUsers.get(email.toLowerCase())
+  const normalizedEmail = email.toLowerCase()
+  let user
+
+  if (shouldUseMongoStorage()) {
+    user = await MongoAuthUser.findOne({ email: normalizedEmail }).lean()
+  } else {
+    user = authUsers.get(normalizedEmail)
+  }
+
   const salt = user ? Buffer.from(user.salt, 'hex') : randomBytes(16)
   const passwordHash = await scrypt(password, salt, passwordLength)
+  const storedPasswordHash = shouldUseMongoStorage()
+    ? Buffer.from(user.passwordHash, 'hex')
+    : user.passwordHash
 
-  if (!user || !timingSafeEqual(passwordHash, user.passwordHash)) return null
-  return user
+  if (!user) return null
+  if (!timingSafeEqual(passwordHash, storedPasswordHash)) return null
+  return normalizeAuthUser(user)
 }
 
-export const getAuthUserById = (id) =>
-  Array.from(authUsers.values()).find((user) => user.id === id) ?? null
+export const getAuthUserById = async (id) => {
+  if (shouldUseMongoStorage()) {
+    const user = await MongoAuthUser.findById(id).lean()
+    return normalizeAuthUser(user)
+  }
 
-export const getAuthUserByEmail = (email) =>
-  authUsers.get(email.toLowerCase()) ?? null
+  const user = Array.from(authUsers.values()).find((item) => item.id === id)
+  return user ?? null
+}
 
-export const publicAuthUser = ({ id, email, name }) => ({ id, email, name })
+export const getAuthUserByEmail = async (email) => {
+  if (shouldUseMongoStorage()) {
+    const user = await MongoAuthUser.findOne({ email: email.toLowerCase() }).lean()
+    return normalizeAuthUser(user)
+  }
+  return authUsers.get(email.toLowerCase()) ?? null
+}
+
+const normalizeAuthUser = (user) => {
+  if (!user) return null
+  return {
+    id: user.id ?? user._id,
+    email: user.email,
+    name: user.name,
+    salt: user.salt,
+    passwordHash: user.passwordHash
+  }
+}
+
+export const publicAuthUser = ({ id, _id, email, name }) =>
+  ({ id: id ?? _id, email, name })

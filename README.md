@@ -40,6 +40,20 @@ PORT=3000
 
 Для тестів автоматично встановлюється `STORAGE_MODE=memory`, а змінні MongoDB URI очищуються у `vitest.setup.js`. Це ізолює тестові дані від Atlas і запобігає змінам реальних документів під час прогону тестів.
 
+## Моделі та схеми Mongoose
+
+Підключення до MongoDB налаштовано через `mongoose.connect()` у [src/models/database.mjs](/Users/vika/Downloads/Express-1-main/src/models/database.mjs). Усі операції MongoDB виконуються через Mongoose-моделі, не через безпосередній MongoDB Driver API.
+
+| Модель | Колекція | Схема | Валідація та індексація |
+|---|---|---|---|
+| `MongoUser` | `users` | `_id: String`, `name: String` | `_id` і `name` обов'язкові; `name` очищається від пробілів, має довжину `2–100`; індекс `name: 1` |
+| `MongoArticle` | `articles` | `_id: String`, `title: String` | `_id` і `title` обов'язкові; `title` очищається від пробілів, має довжину `2–200`; індекс `title: 1` |
+| `MongoAuthUser` | `auth_users` | `_id: String`, `email: String`, `name: String`, `salt: String`, `passwordHash: String` | Email має формат і унікальний індекс; ім'я валідоване за довжиною; сіль і хеш пароля обов'язкові |
+
+Моделі визначені в `src/models/mongoUsers.mjs`, `src/models/mongoArticles.mjs` і `src/models/mongoAuthUsers.mjs`. Усі моделі мають вимкнений Mongoose `__v` і додають timestamps `createdAt`/`updatedAt`.
+
+Для користувачів та статей контролери використовують `create()`, `find()`, `findById()`, `updateOne()`, `updateMany()`, `replaceOne()`, `deleteOne()` і `deleteMany()`. Агрегація виконується через `model.aggregate()`, а курсор — через Mongoose query cursor `find().cursor()`.
+
 ## Запуск
 
 ```bash
@@ -93,7 +107,7 @@ curl 'http://localhost:3000/users?fields=name'
 
 ### Потокове читання через курсор
 
-Маршрути `GET /users/cursor` та `GET /articles/cursor` повертають `application/x-ndjson`: кожен рядок є окремим JSON-об'єктом, тому клієнт може обробляти записи поступово. При підключеному Atlas сервер створює MongoDB-курсор через `collection.find()`, задає проєкцію лише потрібних полів, сортує за `_id`, застосовує `batchSize()` та перебирає курсор через `for await...of`. Документи не збираються в один великий масив, а запис у HTTP-відповідь враховує backpressure.
+Маршрути `GET /users/cursor` та `GET /articles/cursor` повертають `application/x-ndjson`: кожен рядок є окремим JSON-об'єктом, тому клієнт може обробляти записи поступово. При підключеному Atlas сервер створює Mongoose query cursor через `model.find().select().sort().limit().batchSize().lean().cursor()`, задає проєкцію лише потрібних полів і перебирає курсор через `for await...of`. Документи не збираються в один великий масив, а запис у HTTP-відповідь враховує backpressure.
 
 Параметр `limit` задає кількість записів на сторінку (за замовчуванням `100`, допустимий діапазон `1–1000`). Якщо `hasMore` дорівнює `true`, передайте `nextCursor` як параметр `after`, щоб отримати наступну сторінку. Порядок `_id` стабільний, а фільтр наступної сторінки використовує `_id > after`.
 
@@ -134,7 +148,7 @@ curl http://localhost:3000/articles/stats
 
 ### Створення одного або багатьох документів
 
-`POST /users` виконує `MongoUser.collection.insertOne()`; для статей відповідно викликається `MongoArticle.collection.insertOne()`.
+`POST /users` виконує `MongoUser.create()`; для статей відповідно викликається `MongoArticle.create()`.
 
 ```bash
 curl -X POST http://localhost:3000/users \

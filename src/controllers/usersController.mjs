@@ -47,7 +47,7 @@ export const createUser = async (req, res, next) => {
 
   try {
     if (shouldUseMongoStorage()) {
-      await MongoUser.collection.insertOne({ _id: id, name })
+      await MongoUser.create({ _id: id, name })
     } else {
       users.set(id, { name })
     }

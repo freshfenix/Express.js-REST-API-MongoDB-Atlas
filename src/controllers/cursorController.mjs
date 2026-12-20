@@ -88,11 +88,13 @@ export const createCursorHandler = ({ field, map, model }) => async (req, res, n
     let rows
     if (shouldUseMongoStorage()) {
       const filter = after ? { _id: { $gt: after } } : {}
-      cursor = model.collection
-        .find(filter, { projection: { _id: 1, [field]: 1 } })
+      cursor = model.find(filter)
+        .select({ _id: 1, [field]: 1 })
         .sort({ _id: 1 })
         .limit(limit + 1)
         .batchSize(Math.min(limit + 1, 100))
+        .lean()
+        .cursor()
       rows = cursor
     } else {
       rows = createMapCursor(map, after, limit + 1)

@@ -47,7 +47,7 @@ export const createArticle = async (req, res, next) => {
 
   try {
     if (shouldUseMongoStorage()) {
-      await MongoArticle.collection.insertOne({ _id: id, title })
+      await MongoArticle.create({ _id: id, title })
     } else {
       articles.set(id, { title })
     }

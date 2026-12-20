@@ -14,6 +14,12 @@ export const errorHandler = (err, req, res, next) => {
   if (err.type === 'entity.too.large') {
     return sendText(res, 413, 'Payload Too Large')
   }
+  if (err.name === 'ValidationError' || err.name === 'CastError') {
+    return sendText(res, 400, 'Bad Request')
+  }
+  if (err.code === 11000) {
+    return sendText(res, 409, 'Conflict')
+  }
 
   console.error(err.stack)
   sendText(res, 500, 'Internal Server Error')

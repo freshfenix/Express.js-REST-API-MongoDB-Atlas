@@ -22,8 +22,9 @@ passport.use(new LocalStrategy(
 passport.serializeUser((user, done) => done(null, user.id))
 
 passport.deserializeUser((id, done) => {
-  const user = getAuthUserById(id)
-  return done(null, user)
+  getAuthUserById(id)
+    .then((user) => done(null, user))
+    .catch(done)
 })
 
 export const passportInitialize = passport.initialize()

@@ -63,9 +63,9 @@ export const login = async (req, res) => {
   })(req, res)
 }
 
-export const getProfile = (req, res) => {
+export const getProfile = async (req, res) => {
   const id = req.authenticatedUser?.id
-  const user = id ? getAuthUserById(id) : null
+  const user = id ? await getAuthUserById(id) : null
   if (!user) return sendText(res, 401, 'Unauthorized')
   res.status(200).json({ user: publicAuthUser(user) })
 }
